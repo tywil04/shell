@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+
+git_branch_info() {
+  local default_ifs="${IFS}"
+
+  local cache_file="${XDG_RUNTIME_DIR:-/tmp}/git_branch_info"
+  local git_branch_info_cache_branch git_branch_info_cache_branch_status git_branch_info_cache_ts
+  if [ -f "${cache_file}" ]; then
+    local IFS=" "
+    read -r git_branch_info_cache_branch git_branch_info_cache_branch_status git_branch_info_cache_ts < "${cache_file}"
+  fi
+
+  local now=$(date +%s)
+  local cache_ttl=1
+  if [ -n "${git_branch_info_cache_ts:-}" ] && [ "$((git_branch_info_cache_ts + ${cache_ttl}))" -ge "${now}" ] && [ -n "${git_branch_info_cache_ts:-}" ]; then
+    printf '%s' "${git_branch_info_cache_branch} ${git_branch_info_cache_branch_status}"
+    return 0
+  fi
+
+  # check for git and git repo
+  if ! command -v git >/dev/null 2>&1; then 
+    return 1
+  fi
+
+  if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then 
+    return 1
+  fi
+  
+  # get branch name, try quick first method first, fallback to slower SHA
+  local branch=$(git symbolic-ref --quiet --short HEAD 2>/dev/null)
+  if [ -z "${branch}" ]; then
+    branch=$(git rev-parse --short --verify HEAD 2>/dev/null)
+  fi
+  if [ -z "${branch}" ]; then
+    return 1
+  fi
+
+  # refresh indexes
+  git update-index --refresh -q >/dev/null 2>&1
+
+  local status=""
+
+  local dirty=0
+  if ! git diff-files --quiet --ignore-submodules -- 2>/dev/null; then
+    dirty=1
+  else
+    # staged changes
+    if ! git diff-index --cached --quiet --ignore-submodules HEAD -- 2>/dev/null; then
+      dirty=1
+    else
+      # untracked files
+      if git ls-files --others --exclude-standard -z 2>/dev/null | read -r -d '' _; then
+        dirty=1
+      fi
+    fi
+  fi
+
+  if [ "${dirty}" -eq 1 ]; then
+    status="*"
+  fi
+
+  # relationship to upstream
+  local upstream=$(git rev-parse --abbrev-ref --symbolic-full-name @{u} 2>/dev/null)
+  if [ -n "${upstream}" ]; then
+    local counts=$(git rev-list --left-right --count "${upstream}...HEAD" 2>/dev/null || echo "0 0")
+    local behind ahead
+    local IFS="${default_ifs}"
+    read -r behind ahead <<< "${counts}"
+
+    behind="${behind:-0}"
+    ahead="${ahead:-0}"
+
+    if [ "${ahead}" -gt 0 ] && [ "${behind}" -gt 0 ]; then
+      status="${status}±"
+    elif [ "${ahead}" -gt 0 ]; then
+      status="${status}+"
+    elif [ "${behind}" -gt 0 ]; then
+      status="${status}-"
+    fi
+  fi
+
+  local result="${branch} ${status}"
+
+  printf '%s %s' "${result}" "${now}" > "${cache_file}"
+
+  printf '%s' "${result}"
+}
+
+# if not sourced
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+  git_branch_info "$@"
+fi

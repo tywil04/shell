@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+
+benchmark() {
+  if ! [ $# -gt 0 ]; then 
+    printf 'usage: benchmark <command...>\n' >&2
+    return 1
+  fi
+
+  local start=$(date +%s.%N)
+
+  "$@" > /dev/null 2>&1
+  if [[ $? -ne 0 ]]; then
+    printf 'error: command "%s" failed to execute.\n' "$*" >&2
+    return 1
+  fi
+
+  local end=$(date +%s.%N)
+  local elapsed=$(awk "BEGIN{print $end - $start}")
+
+  printf '%.6f s\n' "$elapsed"
+}
+
+# if not sourced
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+  benchmark "$@"
+fi
