@@ -53,7 +53,7 @@ __dotshell_load() {
     # load configs for current shell
     __dotshell_conf_path="${__dotshell_base_path}/${__dotshell_current_shell}/conf"
     if [ -d "${__dotshell_conf_path}" ]; then
-        for conf in "${__dotshell_conf_path}"/*."${__dotshell_current_shell}"; do
+        for conf in "${__dotshell_conf_path}"/*; do
             if [ -e "${conf}" ] && [ -r "${conf}" ]; then
                 . "${conf}"
             fi
